@@ -270,6 +270,34 @@ namespace Raven.Server.Documents
 
         public DateTime LastAccessTime;
 
+        private DatabaseActivityMarkers? _wokenUpForBackupActivityMarkers;
+
+        internal bool IsWokenUpForBackup => _wokenUpForBackupActivityMarkers.HasValue;
+
+        internal void MarkAsWokenUpForBackup() => _wokenUpForBackupActivityMarkers = DatabaseActivityMarkers.From(this);
+
+        internal bool HasActivitySinceWokenUpForBackup() =>
+            _wokenUpForBackupActivityMarkers is not { } markers || markers.IsSameAs(DatabaseActivityMarkers.From(this)) == false;
+
+        private readonly struct DatabaseActivityMarkers
+        {
+            private readonly DateTime _lastAccessTime;
+            private readonly DateTime _lastDocumentsWriteTime;
+
+            private DatabaseActivityMarkers(DateTime lastAccessTime, DateTime lastDocumentsWriteTime)
+            {
+                _lastAccessTime = lastAccessTime;
+                _lastDocumentsWriteTime = lastDocumentsWriteTime;
+            }
+
+            public static DatabaseActivityMarkers From(DocumentDatabase database) =>
+                new DatabaseActivityMarkers(database.LastAccessTime, database.DocumentsStorage.Environment.LastWorkTime);
+
+            public bool IsSameAs(DatabaseActivityMarkers other) =>
+                _lastAccessTime == other._lastAccessTime &&
+                _lastDocumentsWriteTime == other._lastDocumentsWriteTime;
+        }
+
         public DatabaseInfoCache DatabaseInfoCache { get; set; }
 
         public readonly SystemTime Time = new SystemTime();
