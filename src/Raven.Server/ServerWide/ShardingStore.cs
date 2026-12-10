@@ -49,7 +49,8 @@ namespace Raven.Server.ServerWide
         public Task<(long Index, object Result)> DestinationMigrationConfirm(string database, int bucket, long migrationIndex)
         {
             var raftId = GenerateDestinationMigrationConfirmRaftId(bucket, migrationIndex, _serverStore.NodeTag);
-            var cmd = new DestinationMigrationConfirmCommand(bucket, migrationIndex, _serverStore.NodeTag, database, raftId);
+            var cmd = new DestinationMigrationConfirmCommand(bucket, migrationIndex, _serverStore.NodeTag, database, raftId,
+                _serverStore.Engine.CommandsVersionManager.CanUseNormalizedBucketRanges);
             return _serverStore.SendToLeaderAsync(cmd);
         }
 

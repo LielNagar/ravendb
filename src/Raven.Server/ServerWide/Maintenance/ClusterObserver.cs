@@ -507,7 +507,7 @@ namespace Raven.Server.ServerWide.Maintenance
                     {
                         confirmCommands ??= [];
                         confirmCommands.Add(new DestinationMigrationConfirmCommand(currentMigration.Bucket,
-                            currentMigration.MigrationIndex, tag, databaseName, raftId));
+                            currentMigration.MigrationIndex, tag, databaseName, raftId, _server.Engine.CommandsVersionManager.CanUseNormalizedBucketRanges));
                     }
                 }
             }

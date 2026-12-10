@@ -170,6 +170,121 @@ namespace Raven.Server.Utils
                     // prefixed range
                 }
 
+                var ranges = record.Sharding.BucketRanges;
+
+                // repair zero-width entries that older versions could leave behind (RavenDB-28095)
+                NormalizeBucketRanges(ranges);
+
+                var index = FindBucketRangeIndex(ranges, bucket);
+                var range = ranges[index];
+                if (range.ShardNumber == toShard)
+                    return; // same shard
+
+                // each prefix block (the regular buckets and every prefixed setting) spans NumberOfBuckets buckets
+                var blockEnd = (bucket / NumberOfBuckets + 1) * NumberOfBuckets - 1;
+                var end = index + 1 < ranges.Count
+                    ? Math.Min(ranges[index + 1].BucketRangeStart - 1, blockEnd)
+                    : blockEnd;
+
+                // carve the bucket out as its own range, then merge it with neighbours on the same shard
+                if (bucket < end)
+                    ranges.Insert(index + 1, new ShardBucketRange { BucketRangeStart = bucket + 1, ShardNumber = range.ShardNumber });
+
+                if (bucket > range.BucketRangeStart)
+                    ranges.Insert(index + 1, new ShardBucketRange { BucketRangeStart = bucket, ShardNumber = toShard });
+                else
+                    range.ShardNumber = toShard;
+
+                NormalizeBucketRanges(ranges);
+            }
+            finally
+            {
+                ValidateBucketsMapping(record);
+            }
+        }
+
+        private static int FindBucketRangeIndex(List<ShardBucketRange> ranges, int bucket)
+        {
+            for (int i = ranges.Count - 1; i >= 0; i--)
+            {
+                if (ranges[i].BucketRangeStart > bucket)
+                    continue;
+
+                if (GetPrefixBlock(ranges[i].BucketRangeStart) != GetPrefixBlock(bucket))
+                    break;
+
+                return i;
+            }
+
+            throw new InvalidOperationException($"No bucket range contains bucket {bucket}");
+        }
+
+        private static int GetPrefixBlock(int bucket) => bucket / NumberOfBuckets;
+
+        internal static void NormalizeBucketRanges(List<ShardBucketRange> ranges)
+        {
+            for (int i = 1; i < ranges.Count;)
+            {
+                var previous = ranges[i - 1];
+                var current = ranges[i];
+
+                if (current.BucketRangeStart == previous.BucketRangeStart)
+                {
+                    // the previous entry covers zero buckets (FindBucketShard resolves the shared start to the later entry)
+                    ranges.RemoveAt(i - 1);
+                    i = Math.Max(1, i - 1);
+                    continue;
+                }
+
+                if (current.ShardNumber == previous.ShardNumber && GetPrefixBlock(current.BucketRangeStart) == GetPrefixBlock(previous.BucketRangeStart))
+                {
+                    ranges.RemoveAt(i);
+                    continue;
+                }
+
+                i++;
+            }
+        }
+
+        private static void ValidateBucketsMapping(DatabaseRecord record)
+        {
+            if (record.Sharding.BucketRanges[0].BucketRangeStart != 0)
+                throw new InvalidOperationException($"At database '{record.DatabaseName}', " +
+                                                    $"First mapping must start with zero, actual: {record.Sharding.BucketRanges[0].BucketRangeStart}");
+
+            var lastShard = record.Sharding.BucketRanges[0].ShardNumber;
+            var lastStart = 0;
+
+            for (int i = 1; i < record.Sharding.BucketRanges.Count; i++)
+            {
+                var current = record.Sharding.BucketRanges[i];
+                if (current.BucketRangeStart <= lastStart)
+                    throw new InvalidOperationException($"At database '{record.DatabaseName}', " +
+                                                        $"Overlap detected between mapping '{i}' and '{i - 1}' start: {current.BucketRangeStart}, previous end: {lastStart}");
+                if (current.ShardNumber == lastShard && GetPrefixBlock(current.BucketRangeStart) == GetPrefixBlock(lastStart))
+                    throw new InvalidOperationException($"At database '{record.DatabaseName}', " +
+                                                        $"Not merged shard continuous range detected between mapping '{i}' and '{i - 1}' at shard: {current.ShardNumber}");
+
+                lastStart = current.BucketRangeStart;
+                lastShard = current.ShardNumber;
+            }
+        }
+
+        // Pre-RavenDB-28095 behavior, kept only for commands created while the cluster still has nodes older than
+        // ClusterCommandsVersionManager.NormalizedBucketRangesVersion, so every node applies the same Raft entry the same way.
+        // It can leave zero-width entries behind and does not validate the last entry. Do not use it for new code.
+        internal static void MoveBucketLegacy(this DatabaseRecord record, int bucket, int toShard)
+        {
+            try
+            {
+                if (bucket >= NumberOfBuckets)
+                {
+                    if (record.Sharding.Prefixed is not { Count: > 0 })
+                        throw new InvalidOperationException($"For database '{record.DatabaseName}' total number of buckets is {NumberOfBuckets}, requested: {bucket}");
+
+                    // prefixed range
+                }
+
                 if (bucket == 0)
                 {
                     if (record.Sharding.BucketRanges[0].ShardNumber == toShard)
@@ -274,11 +389,11 @@ namespace Raven.Server.Utils
             }
             finally
             {
-                ValidateBucketsMapping(record);
+                ValidateBucketsMappingLegacy(record);
             }
         }
 
-        private static void ValidateBucketsMapping(DatabaseRecord record)
+        private static void ValidateBucketsMappingLegacy(DatabaseRecord record)
         {
             if (record.Sharding.BucketRanges[0].BucketRangeStart != 0)
                 throw new InvalidOperationException($"At database '{record.DatabaseName}', " +
