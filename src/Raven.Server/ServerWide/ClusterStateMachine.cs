@@ -2764,7 +2764,19 @@ namespace Raven.Server.ServerWide
             finally
             {
                 LogCommand(type, index, exception, updateCommand);
-                NotifyDatabaseAboutChanged(context, databaseName, index, type, DatabasesLandlord.ClusterDatabaseChangeType.RecordChanged, updateCommand);
+
+                if (exception == null && updateCommand?.ChangesDatabaseValues() == true)
+                {
+                    ExecuteManyOnDispose(context, index, type, new List<Func<Task>>
+                    {
+                        () => Changes.OnDatabaseChanges(databaseName, index, type, DatabasesLandlord.ClusterDatabaseChangeType.RecordChanged, updateCommand),
+                        () => Changes.OnDatabaseChanges(databaseName, index, type, DatabasesLandlord.ClusterDatabaseChangeType.ValueChanged, changeState: null)
+                    });
+                }
+                else
+                {
+                    NotifyDatabaseAboutChanged(context, databaseName, index, type, DatabasesLandlord.ClusterDatabaseChangeType.RecordChanged, updateCommand);
+                }
             }
         }
 

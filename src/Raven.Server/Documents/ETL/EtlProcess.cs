@@ -946,7 +946,8 @@ namespace Raven.Server.Documents.ETL
             var command = new UpdateEtlProcessStateCommand(Database.Name, Configuration.Name, Transformation.Name, Statistics.LastProcessedEtag,
                 ChangeVectorUtils.MergeVectors(Statistics.LastChangeVector, state.ChangeVector), _serverStore.NodeTag,
                 _serverStore.LicenseManager.HasHighlyAvailableTasks(), Database.DbBase64Id, RaftIdGenerator.NewId(), state.SkippedTimeSeriesDocs, lastBatchTime,
-                stateExisted: state.NodeTag != null);
+                stateExisted: state.NodeTag != null &&
+                              _serverStore.Engine.CommandsVersionManager.CurrentClusterMinimalVersion >= ClusterCommandsVersionManager.EtlProcessStateResetVersion);
 
             var sendToLeaderTask = _serverStore.SendToLeaderAsync(command);
 

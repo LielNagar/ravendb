@@ -31,6 +31,8 @@ namespace Raven.Server.ServerWide.Commands
 
         }
 
+        public virtual bool ChangesDatabaseValues() => false;
+
         protected static void SetLeaderStampForTopology(DatabaseTopology topology, long etag)
         {
             topology.Stamp ??= new LeaderStamp { Term = -1, LeadersTicks = -1, Index = -1 };
