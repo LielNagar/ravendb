@@ -1077,6 +1077,10 @@ namespace Raven.Server.Documents
                 // if we have a very long init process, make sure that we reset the last idle time for this db.
                 LastRecentlyUsed.AddOrUpdate(databaseName, SystemTime.UtcNow, (_, time) => SystemTime.UtcNow);
 
+                // taken before the database is exposed to anyone else, so any later change of the markers is an activity that isn't ours
+                if (wakeup != null)
+                    documentDatabase.MarkAsWokenUpForBackup();
+
                 return documentDatabase;
             }
             catch (Exception e)
@@ -1563,6 +1567,44 @@ namespace Raven.Server.Documents
                     _logger.Operations($"Failed to schedule the next activity for the idle database '{databaseName}'.", e);
 
                 ForTestingPurposes?.OnFailedRescheduleNextScheduledActivity?.Invoke(e, databaseName);
+            }
+        }
+
+        internal void OnBackupOfWokenUpDatabaseCompleted(DocumentDatabase database)
+        {
+            _ = Task.Run(() => TryUnloadDatabaseWokenUpForBackup(database));
+        }
+
+        private void TryUnloadDatabaseWokenUpForBackup(DocumentDatabase database)
+        {
+            try
+            {
+                if (DatabasesCache.TryGetValue(database.Name, out var databaseTask) == false ||
+                    databaseTask.IsCompletedSuccessfully == false ||
+                    ReferenceEquals(databaseTask.Result, database) == false)
+                    return; // the database was unloaded or reloaded in the meantime
+
+                if (database.PeriodicBackupRunner.HasRunningBackups())
+                    return; // the last backup to complete will try to unload the database
+
+                if (database.HasActivitySinceWokenUpForBackup())
+                {
+                    LogUnloadFailureReason(database.Name, "the database was woken up for a backup, but it was used during the backup.");
+                    return;
+                }
+
+                if (database.CanUnload == false || ServerStore.CanUnloadByConnectionsAndOperations(database, statistics: null) == false)
+                {
+                    LogUnloadFailureReason(database.Name, "the database was woken up for a backup, but it has active connections or operations.");
+                    return;
+                }
+
+                _serverStore.TryUnloadIdleDatabase(database.Name, database);
+            }
+            catch (Exception e)
+            {
+                if (_logger.IsOperationsEnabled)
+                    _logger.Operations($"Failed to unload the database '{database.Name}' that was woken up for a backup.", e);
             }
         }
 

@@ -8,6 +8,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.WebSockets;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -2861,16 +2862,7 @@ namespace Raven.Server.ServerWide
                         if (CanUnloadDatabase(databaseKvp.Key, databaseKvp.Value, statistics: statistics, out DocumentDatabase database) == false)
                             continue;
 
-                        var dbIdEtagDictionary = new Dictionary<string, long>();
-                        using (database.DocumentsStorage.ContextPool.AllocateOperationContext(out DocumentsOperationContext documentsContext))
-                        using (documentsContext.OpenReadTransaction())
-                        {
-                            foreach (var kvp in DocumentsStorage.GetAllReplicatedEtags(documentsContext))
-                                dbIdEtagDictionary[kvp.Key] = kvp.Value;
-                        }
-
-                        if (DatabasesLandlord.UnloadDirectly(databaseKvp.Key, database.PeriodicBackupRunner.GetNextIdleDatabaseActivity(database.Name)))
-                            IdleDatabases[database.Name] = dbIdEtagDictionary;
+                        TryUnloadIdleDatabase(databaseKvp.Key, database);
                     }
                 }
                 catch (Exception e)
@@ -2894,6 +2886,20 @@ namespace Raven.Server.ServerWide
                 {
                 }
             }
+        }
+
+        internal void TryUnloadIdleDatabase(StringSegment databaseName, DocumentDatabase database, [CallerMemberName] string caller = null)
+        {
+            var dbIdEtagDictionary = new Dictionary<string, long>();
+            using (database.DocumentsStorage.ContextPool.AllocateOperationContext(out DocumentsOperationContext documentsContext))
+            using (documentsContext.OpenReadTransaction())
+            {
+                foreach (var kvp in DocumentsStorage.GetAllReplicatedEtags(documentsContext))
+                    dbIdEtagDictionary[kvp.Key] = kvp.Value;
+            }
+
+            if (DatabasesLandlord.UnloadDirectly(databaseName, database.PeriodicBackupRunner.GetNextIdleDatabaseActivity(database.Name), caller))
+                IdleDatabases[database.Name] = dbIdEtagDictionary;
         }
 
         public bool CanUnloadDatabase(StringSegment databaseName, DateTime lastRecentlyUsed, DatabasesDebugHandler.IdleDatabaseStatistics statistics, out DocumentDatabase database)
@@ -2983,6 +2989,11 @@ namespace Raven.Server.ServerWide
                 }
             }
 
+            return CanUnloadByConnectionsAndOperations(database, statistics);
+        }
+
+        internal static bool CanUnloadByConnectionsAndOperations(DocumentDatabase database, DatabasesDebugHandler.IdleDatabaseStatistics statistics)
+        {
             var numberOfChangesApiConnections = database.Changes.Connections.Values.Count(x => x.IsDisposed == false && x.IsChangesConnectionOriginatedFromStudio == false);
             if (statistics != null)
                 statistics.NumberOfChangesApiConnections = numberOfChangesApiConnections;

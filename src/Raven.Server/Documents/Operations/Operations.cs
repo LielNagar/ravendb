@@ -61,11 +61,12 @@ namespace Raven.Server.Documents.Operations
             Func<Action<IOperationProgress>, Task<IOperationResult>> taskFactory,
             string resourceName = null,
             bool persistProgressOnFaultedStatus = false,
-            OperationCancelToken token = null)
+            OperationCancelToken token = null,
+            Action onCompleted = null)
         {
             var operation = CreateOperationInstance(id, _databaseName ?? resourceName, operationType, description, detailedDescription, persistProgressOnFaultedStatus, token);
 
-            return AddOperationInternalAsync(operation, taskFactory);
+            return AddOperationInternalAsync(operation, taskFactory, onCompleted);
         }
 
         public override long GetNextOperationId() => _operationsStorage.GetNextOperationId();

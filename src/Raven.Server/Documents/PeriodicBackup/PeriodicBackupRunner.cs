@@ -388,7 +388,8 @@ namespace Raven.Server.Documents.PeriodicBackup
                         $"{backupTypeText} backup task: '{periodicBackup.Configuration.Name}'. Database: '{_database.Name}'",
                         detailedDescription: null,
                         taskFactory: onProgress => StartBackupThread(periodicBackup, backupTask, tcs, onProgress),
-                        token: backupTask.TaskCancelToken);
+                        token: backupTask.TaskCancelToken,
+                        onCompleted: OnBackupOperationCompleted);
 
                     task.ContinueWith(_ => backupTask.TaskCancelToken.Dispose());
 
@@ -513,6 +514,23 @@ namespace Raven.Server.Documents.PeriodicBackup
 
                 tcs.SetException(e);
             }
+        }
+
+        private void OnBackupOperationCompleted()
+        { 
+            if (_database.IsWokenUpForBackup && _cancellationToken.IsCancellationRequested == false)
+                _serverStore.DatabasesLandlord.OnBackupOfWokenUpDatabaseCompleted(_database);
+        }
+
+        internal bool HasRunningBackups()
+        {
+            foreach (var periodicBackup in _periodicBackups)
+            {
+                if (periodicBackup.Value.RunningTask != null)
+                    return true;
+            }
+
+            return false;
         }
 
         private void ScheduleNextBackup(PeriodicBackup periodicBackup, TimeSpan? elapsed, bool lockTaken)
