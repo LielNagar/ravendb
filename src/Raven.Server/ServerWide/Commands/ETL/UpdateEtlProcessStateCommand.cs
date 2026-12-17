@@ -31,14 +31,17 @@ namespace Raven.Server.ServerWide.Commands.ETL
 
         public DateTime? LastBatchTime { get; set; }
 
+        public bool StateExisted { get; set; }
+
         private UpdateEtlProcessStateCommand()
         {
             // for deserialization
         }
 
         public UpdateEtlProcessStateCommand(string databaseName, string configurationName, string transformationName, long lastProcessedEtag, string changeVector,
-            string nodeTag, bool hasHighlyAvailableTasks, string dbId, string uniqueRequestId, HashSet<string> skippedTimeSeriesDocs, DateTime? lastBatchTime) : base(databaseName, uniqueRequestId)
+            string nodeTag, bool hasHighlyAvailableTasks, string dbId, string uniqueRequestId, HashSet<string> skippedTimeSeriesDocs, DateTime? lastBatchTime, bool stateExisted) : base(databaseName, uniqueRequestId)
         {
+            StateExisted = stateExisted;
             ConfigurationName = configurationName;
             TransformationName = transformationName;
             LastProcessedEtag = lastProcessedEtag;
@@ -144,6 +147,10 @@ namespace Raven.Server.ServerWide.Commands.ETL
             }
             else
             {
+                // the state was removed (reset) after the batch read it, so its progress is stale and must not recreate the state
+                if (StateExisted)
+                    return new UpdatedValue(UpdatedValueActionType.Noop, value: null);
+
                 etlState = new EtlProcessState
                 {
                     ConfigurationName = ConfigurationName,
@@ -173,6 +180,7 @@ namespace Raven.Server.ServerWide.Commands.ETL
             json[nameof(DbId)] = DbId;
             json[nameof(SkippedTimeSeriesDocs)] = SkippedTimeSeriesDocs;
             json[nameof(LastBatchTime)] = LastBatchTime;
+            json[nameof(StateExisted)] = StateExisted;
         }
     }
 }

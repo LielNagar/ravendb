@@ -6,8 +6,12 @@ using Raven.Client.Documents.Operations.ETL.Queue;
 using Raven.Client.Documents.Operations.ETL.SQL;
 using Raven.Client.Documents.Operations.OngoingTasks;
 using Raven.Client.ServerWide;
+using Raven.Server.ServerWide.Context;
 using Raven.Server.Utils;
 using Sparrow.Json.Parsing;
+using Sparrow.Logging;
+using Voron;
+using Voron.Data.Tables;
 
 namespace Raven.Server.ServerWide.Commands.ETL
 {
@@ -18,6 +22,8 @@ namespace Raven.Server.ServerWide.Commands.ETL
         public T Configuration { get; protected set; }
 
         public EtlType EtlType { get; protected set; }
+
+        public string[] ResetTransformations { get; set; }
 
         protected UpdateEtlCommand()
         {
@@ -36,6 +42,25 @@ namespace Raven.Server.ServerWide.Commands.ETL
             json[nameof(TaskId)] = TaskId;
             json[nameof(Configuration)] = TypeConverter.ToBlittableSupportedType(Configuration);
             json[nameof(EtlType)] = EtlType;
+            json[nameof(ResetTransformations)] = ResetTransformations != null ? new DynamicJsonArray(ResetTransformations) : null;
+        }
+
+        public override bool ChangesDatabaseValues() => ResetTransformations is { Length: > 0 };
+
+        public override void AfterDatabaseRecordUpdate(ClusterOperationContext ctx, Table items, Logger clusterAuditLog)
+        {
+            if (ResetTransformations == null)
+                return;
+
+            foreach (var transformationName in ResetTransformations)
+            {
+                var itemKey = EtlProcessState.GenerateItemName(DatabaseName, Configuration.Name, transformationName).ToLowerInvariant();
+
+                using (Slice.From(ctx.Allocator, itemKey, out Slice itemKeySlice))
+                {
+                    items.DeleteByKey(itemKeySlice);
+                }
+            }
         }
     }
 

@@ -29,6 +29,8 @@ namespace Raven.Server.ServerWide
 
         public const int ClusterEngineVersion = 42_000;
 
+        public const int EtlProcessStateResetVersion = 62_002;
+
         public static readonly int MyCommandsVersion;
 
         public int CurrentClusterMinimalVersion => _currentClusterMinimalVersion;
@@ -188,7 +190,8 @@ namespace Raven.Server.ServerWide
             [nameof(AddPrefixedShardingSettingCommand)] = 62_000,
             [nameof(DeletePrefixedShardingSettingCommand)] = 62_000,
             [nameof(UpdatePrefixedShardingSettingCommand)] = 62_000,
-            [nameof(RevisionsBinConfigurationCommand)] = 62_001
+            [nameof(RevisionsBinConfigurationCommand)] = 62_001,
+            [nameof(EtlProcessStateResetVersion)] = EtlProcessStateResetVersion
 
         };
 

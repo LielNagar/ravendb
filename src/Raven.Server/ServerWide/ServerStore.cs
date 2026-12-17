@@ -2421,7 +2421,8 @@ namespace Raven.Server.ServerWide
             }
         }
 
-        public async Task<(long, object)> UpdateEtl(TransactionOperationContext context, string databaseName, long id, BlittableJsonReaderObject etlConfiguration, string raftRequestId)
+        public async Task<(long, object)> UpdateEtl(TransactionOperationContext context, string databaseName, long id, BlittableJsonReaderObject etlConfiguration, string raftRequestId,
+            string[] resetTransformations = null)
         {
             UpdateDatabaseCommand command;
             using (ContextPool.AllocateOperationContext(out TransactionOperationContext ctx))
@@ -2439,7 +2440,7 @@ namespace Raven.Server.ServerWide
 
                         ThrowInvalidConfigurationIfNecessary(etlConfiguration, rvnEtlErr);
 
-                        command = new UpdateRavenEtlCommand(id, rvnEtl, databaseName, raftRequestId);
+                        command = new UpdateRavenEtlCommand(id, rvnEtl, databaseName, raftRequestId) { ResetTransformations = resetTransformations };
                         break;
                     case EtlType.Sql:
                         var existingSqlConfiguration = rawRecord.SqlEtls.Single(x => x.TaskId == id);
@@ -2450,7 +2451,7 @@ namespace Raven.Server.ServerWide
 
                         ThrowInvalidConfigurationIfNecessary(etlConfiguration, sqlEtlErr);
 
-                        command = new UpdateSqlEtlCommand(id, sqlEtl, databaseName, raftRequestId);
+                        command = new UpdateSqlEtlCommand(id, sqlEtl, databaseName, raftRequestId) { ResetTransformations = resetTransformations };
                         break;
                     case EtlType.Olap:
                         var existingOlapConfiguration = rawRecord.OlapEtls.Single(x => x.TaskId == id);
@@ -2461,7 +2462,7 @@ namespace Raven.Server.ServerWide
 
                         ThrowInvalidConfigurationIfNecessary(etlConfiguration, olapEtlErr);
 
-                        command = new UpdateOlapEtlCommand(id, olapEtl, databaseName, raftRequestId);
+                        command = new UpdateOlapEtlCommand(id, olapEtl, databaseName, raftRequestId) { ResetTransformations = resetTransformations };
                         break;
                     case EtlType.ElasticSearch:
                         var existingElasticSearchConfiguration = rawRecord.ElasticSearchEtls.Single(x => x.TaskId == id);
@@ -2472,7 +2473,7 @@ namespace Raven.Server.ServerWide
 
                         ThrowInvalidConfigurationIfNecessary(etlConfiguration, elasticSearchEtlErr);
 
-                        command = new UpdateElasticSearchEtlCommand(id, elasticSearchEtl, databaseName, raftRequestId);
+                        command = new UpdateElasticSearchEtlCommand(id, elasticSearchEtl, databaseName, raftRequestId) { ResetTransformations = resetTransformations };
                         break;
                     case EtlType.Queue:
                         var existingQueueConfiguration = rawRecord.QueueEtls.Single(x => x.TaskId == id);
@@ -2483,7 +2484,7 @@ namespace Raven.Server.ServerWide
 
                         ThrowInvalidConfigurationIfNecessary(etlConfiguration, queueEtlErr);
 
-                        command = new UpdateQueueEtlCommand(id, queueEtl, databaseName, raftRequestId);
+                        command = new UpdateQueueEtlCommand(id, queueEtl, databaseName, raftRequestId) { ResetTransformations = resetTransformations };
                         break;
                     default:
                         throw new NotSupportedException($"Unknown ETL configuration type. Configuration: {etlConfiguration}");
